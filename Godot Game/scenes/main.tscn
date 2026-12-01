@@ -11,6 +11,9 @@
 [ext_resource type="Texture2D" uid="uid://brxd7qgpsvehu" path="res://assets/icons/Sprites/Travel_Sign_Stop.png" id="14_divert"]
 [ext_resource type="Texture2D" uid="uid://gie1eknagunj" path="res://assets/icons/Sprites/Arrows_Media_Controls_Pause.png" id="15_hold"]
 [ext_resource type="Texture2D" uid="uid://cuacsb8s1v1jh" path="res://assets/icons/Sprites/Arrows_Media_Controls_Play_Triangle.png" id="16_resume"]
+[ext_resource type="Texture2D" uid="uid://d24xothfqvbd0" path="res://assets/icons/Sprites/Media_Radio.png" id="17_radio"]
+[ext_resource type="Texture2D" uid="uid://ct37k3cf2bhp0" path="res://assets/icons/Sprites/Boardgames_Card_Defense_Shield.png" id="18_emerg"]
+[ext_resource type="Texture2D" uid="uid://c75f7ay4qei8p" path="res://assets/icons/Sprites/Software_Warning_Sign_Triangle_Exclaimation_Mark_Error.png" id="19_hijack"]
 [ext_resource type="Script" uid="uid://bg54q0is8beek" path="res://scripts/dashboard_visuals.gd" id="10_visuals"]
 [ext_resource type="Texture2D" uid="uid://c4qaadn6m5yrf" path="res://assets/panels/Panels/Transparent/simple.png" id="11_panel"]
 [ext_resource type="Texture2D" uid="uid://d1n8w25rhyefr" path="res://assets/panels/Panels/Transparent/simple2.png" id="12_panel_row"]
@@ -263,6 +266,9 @@ landing_icon = ExtResource("9_land")
 hold_icon = ExtResource("15_hold")
 resume_icon = ExtResource("16_resume")
 divert_icon = ExtResource("14_divert")
+negotiate_icon = ExtResource("17_radio")
+emergency_icon = ExtResource("18_emerg")
+hijack_icon = ExtResource("19_hijack")
 pixel_font = ExtResource("5_font")
 
 [node name="FlightPadding" type="MarginContainer" parent="PanelContainer/VBoxContainer/FlightScroll" unique_id=473495584]
@@ -278,7 +284,15 @@ autostart = true
 [node name="FuelTimer" type="Timer" parent="." unique_id=1552649564]
 
 [node name="RunwayTimer" type="Timer" parent="." unique_id=170898435]
+one_shot = true
+
+[node name="HijackTimer" type="Timer" parent="." unique_id=170898436]
+
+[node name="NegotiateTimer" type="Timer" parent="." unique_id=170898437]
+one_shot = true
 
 [connection signal="timeout" from="ArrivalTimer" to="." method="_on_arrival_timer_timeout"]
 [connection signal="timeout" from="FuelTimer" to="." method="_on_fuel_timer_timeout"]
 [connection signal="timeout" from="RunwayTimer" to="." method="_on_runway_timer_timeout"]
+[connection signal="timeout" from="HijackTimer" to="." method="_on_hijack_timer_timeout"]
+[connection signal="timeout" from="NegotiateTimer" to="." method="_on_negotiate_timer_timeout"]

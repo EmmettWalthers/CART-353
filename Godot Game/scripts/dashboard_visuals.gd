@@ -1,12 +1,15 @@
 extends ScrollContainer
 ## PRESENTATION ONLY for flight rows created by main.gd.
-## Styles Label + HOLD / DIVERT / LAND buttons. Does not change gameplay values.
+## Styles Label + action buttons. Does not change gameplay values.
 
 @export var plane_icon: Texture2D
 @export var landing_icon: Texture2D
 @export var hold_icon: Texture2D
 @export var resume_icon: Texture2D
 @export var divert_icon: Texture2D
+@export var negotiate_icon: Texture2D
+@export var emergency_icon: Texture2D
+@export var hijack_icon: Texture2D
 @export var pixel_font: Font
 
 var _blink_labels: Array[Label] = []
@@ -115,11 +118,14 @@ func _style_row(row: Node) -> void:
 	label.modulate = Color(1, 1, 1, 1)
 	_blink_labels.erase(label)
 
+	var is_hijack := "HIJACK" in label.text or "NEGOTIATING" in label.text
+
 	# Warn on low fuel OR low patience (terminal invert + blink when critical).
+	# Hijack rows always invert + blink — crisis is the main signal.
 	var fuel := label.text.get_slice("Fuel: ", 1).get_slice("%", 0).to_int()
 	var patience := label.text.get_slice("Pat: ", 1).get_slice("%", 0).to_int()
 	var warn_level := mini(fuel, patience)
-	if warn_level < 20:
+	if is_hijack or warn_level < 20:
 		var warn := StyleBoxFlat.new()
 		warn.bg_color = Color(1, 1, 1, 1)
 		warn.content_margin_left = 10
@@ -128,10 +134,11 @@ func _style_row(row: Node) -> void:
 		warn.content_margin_bottom = 6
 		label.add_theme_stylebox_override("normal", warn)
 		label.add_theme_color_override("font_color", Color(0, 0, 0, 1))
-	if warn_level < 10 and label not in _blink_labels:
+	if (is_hijack or warn_level < 10) and label not in _blink_labels:
 		_blink_labels.append(label)
 
-	var plane := _make_row_icon(plane_icon, 32)
+	var row_icon := hijack_icon if is_hijack and hijack_icon != null else plane_icon
+	var plane := _make_row_icon(row_icon, 32)
 	row.add_child(plane)
 	row.move_child(plane, 0)
 
@@ -174,6 +181,12 @@ func _style_action_button(button: Button) -> void:
 		"divert":
 			button.custom_minimum_size = Vector2(118, 40)
 			button.icon = divert_icon
+		"negotiate":
+			button.custom_minimum_size = Vector2(118, 40)
+			button.icon = negotiate_icon
+		"emergency":
+			button.custom_minimum_size = Vector2(118, 40)
+			button.icon = emergency_icon
 		_:
 			button.custom_minimum_size = Vector2(110, 40)
 
