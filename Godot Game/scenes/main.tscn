@@ -8,6 +8,9 @@
 [ext_resource type="Texture2D" uid="uid://bt5bn46u8qxow" path="res://assets/icons/Sprites/Software_Warning_Sign_Circle_Crossout_Error_Bug_Crash.png" id="7_crash"]
 [ext_resource type="Texture2D" uid="uid://tbf3mcsnl6ei" path="res://assets/icons/Sprites/Travel_Airplane_Airport_Wind_Socks.png" id="8_runway"]
 [ext_resource type="Texture2D" uid="uid://0h6fwvixy6q8" path="res://assets/icons/Sprites/Warfare_Veichle_Airplane_Fighter_Jet.png" id="9_land"]
+[ext_resource type="Texture2D" uid="uid://brxd7qgpsvehu" path="res://assets/icons/Sprites/Travel_Sign_Stop.png" id="14_divert"]
+[ext_resource type="Texture2D" uid="uid://gie1eknagunj" path="res://assets/icons/Sprites/Arrows_Media_Controls_Pause.png" id="15_hold"]
+[ext_resource type="Texture2D" uid="uid://cuacsb8s1v1jh" path="res://assets/icons/Sprites/Arrows_Media_Controls_Play_Triangle.png" id="16_resume"]
 [ext_resource type="Script" uid="uid://bg54q0is8beek" path="res://scripts/dashboard_visuals.gd" id="10_visuals"]
 [ext_resource type="Texture2D" uid="uid://c4qaadn6m5yrf" path="res://assets/panels/Panels/Transparent/simple.png" id="11_panel"]
 [ext_resource type="Texture2D" uid="uid://d1n8w25rhyefr" path="res://assets/panels/Panels/Transparent/simple2.png" id="12_panel_row"]
@@ -180,6 +183,31 @@ texture = ExtResource("7_crash")
 expand_mode = 1
 stretch_mode = 5
 
+[node name="PlanesDiverted" type="Label" parent="PanelContainer/VBoxContainer" unique_id=129486052]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 24
+theme_override_styles/normal = SubResource("StyleBoxTexture_stat")
+text = "Planes Diverted: 0"
+vertical_alignment = 1
+
+[node name="Icon" type="TextureRect" parent="PanelContainer/VBoxContainer/PlanesDiverted" unique_id=1953566498]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 22.0
+offset_top = -16.0
+offset_right = 54.0
+offset_bottom = 16.0
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("14_divert")
+expand_mode = 1
+stretch_mode = 5
+
 [node name="RunwayLabel" type="Label" parent="PanelContainer/VBoxContainer" unique_id=1577425052]
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
@@ -232,6 +260,9 @@ vertical_scroll_mode = 2
 script = ExtResource("10_visuals")
 plane_icon = ExtResource("6_plane")
 landing_icon = ExtResource("9_land")
+hold_icon = ExtResource("15_hold")
+resume_icon = ExtResource("16_resume")
+divert_icon = ExtResource("14_divert")
 pixel_font = ExtResource("5_font")
 
 [node name="FlightPadding" type="MarginContainer" parent="PanelContainer/VBoxContainer/FlightScroll" unique_id=473495584]

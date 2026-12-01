@@ -1,15 +1,12 @@
 extends ScrollContainer
-## PRESENTATION ONLY: this script never changes planes, fuel, timers, or scores.
-## main.gd is never touched. We only restyle the Label/Button rows Main creates.
-##
-## PIXEL / TERMINAL STYLE:
-## - Force LazyFox pixel font on every runtime label + LAND button
-## - Force black/white StyleBoxes on LAND buttons
-## - Center row icons vertically with the text/button
-## - Low fuel: invert. Critical: also blink.
+## PRESENTATION ONLY for flight rows created by main.gd.
+## Styles Label + HOLD / DIVERT / LAND buttons. Does not change gameplay values.
 
 @export var plane_icon: Texture2D
 @export var landing_icon: Texture2D
+@export var hold_icon: Texture2D
+@export var resume_icon: Texture2D
+@export var divert_icon: Texture2D
 @export var pixel_font: Font
 
 var _blink_labels: Array[Label] = []
@@ -49,15 +46,14 @@ func _make_btn_style(bg: Color, border: Color) -> StyleBoxFlat:
 	s.set_border_width_all(2)
 	s.border_color = border
 	s.set_corner_radius_all(0)
-	s.content_margin_left = 16
-	s.content_margin_right = 16
+	s.content_margin_left = 12
+	s.content_margin_right = 12
 	s.content_margin_top = 8
 	s.content_margin_bottom = 8
 	return s
 
 
 func _make_row_icon(tex: Texture2D, size: float) -> TextureRect:
-	# Fixed square + vertical shrink-center keeps icons lined up with text.
 	var icon := TextureRect.new()
 	icon.texture = tex
 	icon.custom_minimum_size = Vector2(size, size)
@@ -86,11 +82,19 @@ func _on_row_added(row: Node) -> void:
 func _style_row(row: Node) -> void:
 	if not is_instance_valid(row) or row.is_queued_for_deletion():
 		return
-	if not row is HBoxContainer or row.get_child_count() != 2:
+	if not row is HBoxContainer:
 		return
-	var label := row.get_child(0) as Label
-	var button := row.get_child(1) as Button
-	if label == null or button == null:
+	if not row.has_meta("flight_row"):
+		return
+
+	var label: Label = null
+	var buttons: Array[Button] = []
+	for child in row.get_children():
+		if child is Label and label == null:
+			label = child
+		elif child is Button:
+			buttons.append(child)
+	if label == null or buttons.is_empty():
 		return
 
 	row.custom_minimum_size.y = 52
@@ -99,22 +103,48 @@ func _style_row(row: Node) -> void:
 	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
-	# Pixel font at 24 (multiple of the font's native grid). Main sets 32.
 	if pixel_font != null:
 		label.add_theme_font_override("font", pixel_font)
-		button.add_theme_font_override("font", pixel_font)
-	label.add_theme_font_size_override("font_size", 24)
-	button.add_theme_font_size_override("font_size", 24)
+	label.add_theme_font_size_override("font_size", 20)
 	label.add_theme_color_override("font_color", Color(1, 1, 1, 1))
 
-	# LAND button: B&W chrome + centered icon/text.
-	button.custom_minimum_size = Vector2(168, 44)
+	for button in buttons:
+		_style_action_button(button)
+
+	label.remove_theme_stylebox_override("normal")
+	label.modulate = Color(1, 1, 1, 1)
+	_blink_labels.erase(label)
+
+	# Warn on low fuel OR low patience (terminal invert + blink when critical).
+	var fuel := label.text.get_slice("Fuel: ", 1).get_slice("%", 0).to_int()
+	var patience := label.text.get_slice("Pat: ", 1).get_slice("%", 0).to_int()
+	var warn_level := mini(fuel, patience)
+	if warn_level < 20:
+		var warn := StyleBoxFlat.new()
+		warn.bg_color = Color(1, 1, 1, 1)
+		warn.content_margin_left = 10
+		warn.content_margin_right = 10
+		warn.content_margin_top = 6
+		warn.content_margin_bottom = 6
+		label.add_theme_stylebox_override("normal", warn)
+		label.add_theme_color_override("font_color", Color(0, 0, 0, 1))
+	if warn_level < 10 and label not in _blink_labels:
+		_blink_labels.append(label)
+
+	var plane := _make_row_icon(plane_icon, 32)
+	row.add_child(plane)
+	row.move_child(plane, 0)
+
+
+func _style_action_button(button: Button) -> void:
+	if pixel_font != null:
+		button.add_theme_font_override("font", pixel_font)
+	button.add_theme_font_size_override("font_size", 16)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	button.icon = landing_icon
-	button.expand_icon = true
 	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.add_theme_constant_override("icon_max_width", 24)
-	button.add_theme_constant_override("h_separation", 8)
+	button.expand_icon = true
+	button.add_theme_constant_override("icon_max_width", 22)
+	button.add_theme_constant_override("h_separation", 6)
 	button.add_theme_stylebox_override("normal", _btn_normal)
 	button.add_theme_stylebox_override("hover", _btn_hover)
 	button.add_theme_stylebox_override("pressed", _btn_pressed)
@@ -129,27 +159,23 @@ func _style_row(row: Node) -> void:
 	button.add_theme_color_override("icon_pressed_color", Color(0, 0, 0, 1))
 	button.add_theme_color_override("icon_disabled_color", Color(0.45, 0.45, 0.45, 1))
 
-	label.remove_theme_stylebox_override("normal")
-	label.modulate = Color(1, 1, 1, 1)
-	_blink_labels.erase(label)
-
-	var displayed_fuel := label.text.get_slice("Fuel: ", 1).get_slice("%", 0).to_int()
-	if displayed_fuel < 20:
-		var warn := StyleBoxFlat.new()
-		warn.bg_color = Color(1, 1, 1, 1)
-		warn.content_margin_left = 10
-		warn.content_margin_right = 10
-		warn.content_margin_top = 6
-		warn.content_margin_bottom = 6
-		label.add_theme_stylebox_override("normal", warn)
-		label.add_theme_color_override("font_color", Color(0, 0, 0, 1))
-	if displayed_fuel < 10 and label not in _blink_labels:
-		_blink_labels.append(label)
-
-	# One plane icon only — fuel stays as text in Main's label ("Fuel: N%").
-	var plane := _make_row_icon(plane_icon, 32)
-	row.add_child(plane)
-	row.move_child(plane, 0)
+	var action := str(button.get_meta("action", ""))
+	match action:
+		"land":
+			button.custom_minimum_size = Vector2(118, 40)
+			button.icon = landing_icon
+		"hold":
+			button.custom_minimum_size = Vector2(118, 40)
+			# HOLD uses pause; RESUME uses play so the toggle is obvious.
+			if "RESUME" in button.text:
+				button.icon = resume_icon
+			else:
+				button.icon = hold_icon
+		"divert":
+			button.custom_minimum_size = Vector2(118, 40)
+			button.icon = divert_icon
+		_:
+			button.custom_minimum_size = Vector2(110, 40)
 
 
 func _on_blink_tick() -> void:
