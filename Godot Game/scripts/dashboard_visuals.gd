@@ -193,6 +193,11 @@ func _style_action_button(button: Button) -> void:
 
 func _on_blink_tick() -> void:
 	_blink_on = not _blink_on
-	_blink_labels = _blink_labels.filter(func(l: Label) -> bool: return is_instance_valid(l))
+	# filter() returns a plain Array; rebuild a typed Array[Label] instead.
+	var kept: Array[Label] = []
+	for label in _blink_labels:
+		if is_instance_valid(label):
+			kept.append(label)
+	_blink_labels = kept
 	for label in _blink_labels:
 		label.modulate.a = 1.0 if _blink_on else 0.25
