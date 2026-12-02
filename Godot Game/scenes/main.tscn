@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://r5jomq7g5yho"]
 
 [ext_resource type="Script" uid="uid://ehvs8k082ymb" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Texture2D" uid="uid://dmuoqog10ypxc" path="res://assets/panels/Panels/assembly.png" id="3_0ld40"]
 [ext_resource type="Texture2D" uid="uid://ck33si85fqapp" path="res://assets/old/Main Logo.png" id="3_logo"]
 [ext_resource type="Theme" uid="uid://g2i37y1wojje" path="res://assets/dashboard_theme.tres" id="4_theme"]
 [ext_resource type="FontFile" uid="uid://cpr8k6t7k2fe0" path="res://assets/fonts/LazyFox Pixel Font 1.ttf" id="5_font"]
@@ -8,22 +9,23 @@
 [ext_resource type="Texture2D" uid="uid://bt5bn46u8qxow" path="res://assets/icons/Sprites/Software_Warning_Sign_Circle_Crossout_Error_Bug_Crash.png" id="7_crash"]
 [ext_resource type="Texture2D" uid="uid://tbf3mcsnl6ei" path="res://assets/icons/Sprites/Travel_Airplane_Airport_Wind_Socks.png" id="8_runway"]
 [ext_resource type="Texture2D" uid="uid://0h6fwvixy6q8" path="res://assets/icons/Sprites/Warfare_Veichle_Airplane_Fighter_Jet.png" id="9_land"]
+[ext_resource type="Script" uid="uid://bg54q0is8beek" path="res://scripts/dashboard_visuals.gd" id="10_visuals"]
+[ext_resource type="Texture2D" uid="uid://c4qaadn6m5yrf" path="res://assets/panels/Panels/Transparent/simple.png" id="11_panel"]
+[ext_resource type="Texture2D" uid="uid://d1n8w25rhyefr" path="res://assets/panels/Panels/Transparent/simple2.png" id="12_panel_row"]
 [ext_resource type="Texture2D" uid="uid://brxd7qgpsvehu" path="res://assets/icons/Sprites/Travel_Sign_Stop.png" id="14_divert"]
 [ext_resource type="Texture2D" uid="uid://gie1eknagunj" path="res://assets/icons/Sprites/Arrows_Media_Controls_Pause.png" id="15_hold"]
 [ext_resource type="Texture2D" uid="uid://cuacsb8s1v1jh" path="res://assets/icons/Sprites/Arrows_Media_Controls_Play_Triangle.png" id="16_resume"]
 [ext_resource type="Texture2D" uid="uid://d24xothfqvbd0" path="res://assets/icons/Sprites/Media_Radio.png" id="17_radio"]
 [ext_resource type="Texture2D" uid="uid://ct37k3cf2bhp0" path="res://assets/icons/Sprites/Boardgames_Card_Defense_Shield.png" id="18_emerg"]
 [ext_resource type="Texture2D" uid="uid://c75f7ay4qei8p" path="res://assets/icons/Sprites/Software_Warning_Sign_Triangle_Exclaimation_Mark_Error.png" id="19_hijack"]
-[ext_resource type="Script" uid="uid://bg54q0is8beek" path="res://scripts/dashboard_visuals.gd" id="10_visuals"]
-[ext_resource type="Texture2D" uid="uid://c4qaadn6m5yrf" path="res://assets/panels/Panels/Transparent/simple.png" id="11_panel"]
-[ext_resource type="Texture2D" uid="uid://d1n8w25rhyefr" path="res://assets/panels/Panels/Transparent/simple2.png" id="12_panel_row"]
+[ext_resource type="Texture2D" uid="uid://buo4rv35ngc7x" path="res://assets/icons/Sprites/Boardgames_Chip_Token_Coin_Counter.png" id="20_score"]
 
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_dashboard"]
 content_margin_left = 36.0
 content_margin_top = 28.0
 content_margin_right = 36.0
 content_margin_bottom = 24.0
-texture = ExtResource("11_panel")
+texture = ExtResource("3_0ld40")
 texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
@@ -135,6 +137,31 @@ theme_override_font_sizes/font_size = 32
 text = "Arrival dashboard"
 horizontal_alignment = 2
 vertical_alignment = 1
+
+[node name="ScoreLabel" type="Label" parent="PanelContainer/VBoxContainer" unique_id=1894083101]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 24
+theme_override_styles/normal = SubResource("StyleBoxTexture_stat")
+text = "Score: 0"
+vertical_alignment = 1
+
+[node name="Icon" type="TextureRect" parent="PanelContainer/VBoxContainer/ScoreLabel" unique_id=1860557353]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 22.0
+offset_top = -16.0
+offset_right = 54.0
+offset_bottom = 16.0
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("20_score")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="PlanesCounter" type="Label" parent="PanelContainer/VBoxContainer" unique_id=1894083102]
 custom_minimum_size = Vector2(0, 56)

@@ -9,9 +9,19 @@ var planes: Dictionary = {}
 var planes_landed = 0
 var planes_crashed = 0
 var planes_diverted = 0
+var score = 0
 var plane_ready = false
 var runway_busy = false
 var planes_waiting = 0
+
+# Small point table — end-of-shift grade can use this later.
+const SCORE_LAND := 100
+const SCORE_LAND_PATIENCE_BONUS := 25
+const SCORE_LAND_PATIENCE_THRESHOLD := 50
+const SCORE_DIVERT := 10
+const SCORE_CRASH := -150
+const SCORE_RADIO_SUCCESS := 100
+const SCORE_EMERGENCY := 150
 
 # Odd/even tick so Holding flights only burn fuel every other second.
 var _fuel_tick := 0
@@ -30,6 +40,7 @@ var spawn_count := 0
 var active_hijack_plane := ""
 var negotiating := false
 
+@onready var score_label: Label = $PanelContainer/VBoxContainer/ScoreLabel
 @onready var planes_crashed_label: Label = $PanelContainer/VBoxContainer/PlanesCrashed
 @onready var planes_counter: Label = $PanelContainer/VBoxContainer/PlanesCounter
 @onready var planes_diverted_label: Label = $PanelContainer/VBoxContainer/PlanesDiverted
@@ -125,15 +136,10 @@ func _on_fuel_timer_timeout() -> void:
 			diverted_planes.append(plane)
 
 	for plane in crashed_planes:
-		_clear_hijack_if(plane)
-		_remove_plane(plane)
-		planes_crashed += 1
-		planes_crashed_label.text = "Planes Crashed: " + str(planes_crashed)
+		_register_crash(plane)
 
 	for plane in diverted_planes:
-		_remove_plane(plane)
-		planes_diverted += 1
-		planes_diverted_label.text = "Planes Diverted: " + str(planes_diverted)
+		_register_divert(plane)
 
 	# Tiny mid-session chance so a hijack can appear on an already-waiting flight.
 	_maybe_start_random_hijack()
@@ -155,10 +161,7 @@ func _on_hijack_timer_timeout() -> void:
 	if data["hijack_left"] <= 0:
 		# Timeout — incident becomes a crash.
 		var plane := active_hijack_plane
-		_clear_hijack_if(plane)
-		_remove_plane(plane)
-		planes_crashed += 1
-		planes_crashed_label.text = "Planes Crashed: " + str(planes_crashed)
+		_register_crash(plane)
 		_update_alert_banner()
 		update_planes_list()
 		return
@@ -185,12 +188,10 @@ func _on_negotiate_timer_timeout() -> void:
 		data["patience"] = mini(int(data["patience"]) + 20, 90)
 		active_hijack_plane = ""
 		hijack_timer.stop()
+		_add_score(SCORE_RADIO_SUCCESS)
 	else:
 		# Negotiation fails — crash.
-		_clear_hijack_if(plane)
-		_remove_plane(plane)
-		planes_crashed += 1
-		planes_crashed_label.text = "Planes Crashed: " + str(planes_crashed)
+		_register_crash(plane)
 
 	_update_alert_banner()
 	update_planes_list()
@@ -299,10 +300,7 @@ func toggle_hold_plane(plane) -> void:
 func divert_plane(plane) -> void:
 	if not planes.has(plane):
 		return
-	_clear_hijack_if(plane)
-	_remove_plane(plane)
-	planes_diverted += 1
-	planes_diverted_label.text = "Planes Diverted: " + str(planes_diverted)
+	_register_divert(plane)
 	_update_alert_banner()
 	update_planes_list()
 
@@ -314,9 +312,14 @@ func land_plane(plane):
 		return
 	if planes[plane]["status"] == "HIJACK" or planes[plane]["status"] == "NEGOTIATING":
 		return
+	var patience_left: int = int(planes[plane]["patience"])
 	_remove_plane(plane)
 	planes_landed += 1
 	planes_counter.text = "Planes Landed: " + str(planes_landed)
+	var land_points := SCORE_LAND
+	if patience_left >= SCORE_LAND_PATIENCE_THRESHOLD:
+		land_points += SCORE_LAND_PATIENCE_BONUS
+	_add_score(land_points)
 	runway_busy = true
 	update_planes_list()
 	runway_label.text = "Runway: Occupied"
@@ -347,6 +350,7 @@ func emergency_land_hijack(plane) -> void:
 	_remove_plane(plane)
 	planes_landed += 1
 	planes_counter.text = "Planes Landed: " + str(planes_landed)
+	_add_score(SCORE_EMERGENCY)
 	runway_busy = true
 	runway_label.text = "Runway: LOCKDOWN"
 	# Emergency landing clears the crisis but locks the runway longer for inspection.
@@ -377,6 +381,27 @@ func _maybe_start_random_hijack() -> void:
 	active_hijack_plane = target
 	if hijack_timer.is_stopped():
 		hijack_timer.start()
+
+
+func _add_score(amount: int) -> void:
+	score += amount
+	score_label.text = "Score: " + str(score)
+
+
+func _register_crash(plane) -> void:
+	_clear_hijack_if(plane)
+	_remove_plane(plane)
+	planes_crashed += 1
+	planes_crashed_label.text = "Planes Crashed: " + str(planes_crashed)
+	_add_score(SCORE_CRASH)
+
+
+func _register_divert(plane) -> void:
+	_clear_hijack_if(plane)
+	_remove_plane(plane)
+	planes_diverted += 1
+	planes_diverted_label.text = "Planes Diverted: " + str(planes_diverted)
+	_add_score(SCORE_DIVERT)
 
 
 func _clear_hijack_if(plane) -> void:
