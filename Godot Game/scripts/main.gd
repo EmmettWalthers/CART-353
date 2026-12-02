@@ -3,6 +3,7 @@ extends Control
 ## Airport arrival board.
 ## Each flight tracks fuel + passenger patience.
 ## Actions: LAND, HOLD, DIVERT — plus rare HIJACK crisis choices.
+## A timed shift ends with a letter grade based on score.
 
 var planes: Dictionary = {}
 
@@ -14,7 +15,7 @@ var plane_ready = false
 var runway_busy = false
 var planes_waiting = 0
 
-# Small point table — end-of-shift grade can use this later.
+# Point table.
 const SCORE_LAND := 100
 const SCORE_LAND_PATIENCE_BONUS := 25
 const SCORE_LAND_PATIENCE_THRESHOLD := 50
@@ -22,6 +23,13 @@ const SCORE_DIVERT := 10
 const SCORE_CRASH := -150
 const SCORE_RADIO_SUCCESS := 100
 const SCORE_EMERGENCY := 150
+
+# Shift length and letter-grade cutoffs (score after one shift).
+const SHIFT_SECONDS := 90
+const GRADE_A := 700
+const GRADE_B := 450
+const GRADE_C := 250
+const GRADE_D := 0
 
 # Odd/even tick so Holding flights only burn fuel every other second.
 var _fuel_tick := 0
@@ -39,8 +47,15 @@ const NEGOTIATE_SUCCESS_CHANCE := 0.6
 var spawn_count := 0
 var active_hijack_plane := ""
 var negotiating := false
+var shift_left := SHIFT_SECONDS
+var shift_over := false
+
+var _grade_overlay: Control
+var _grade_letter: Label
+var _grade_summary: Label
 
 @onready var score_label: Label = $PanelContainer/VBoxContainer/ScoreLabel
+@onready var shift_label: Label = $PanelContainer/VBoxContainer/ShiftLabel
 @onready var planes_crashed_label: Label = $PanelContainer/VBoxContainer/PlanesCrashed
 @onready var planes_counter: Label = $PanelContainer/VBoxContainer/PlanesCounter
 @onready var planes_diverted_label: Label = $PanelContainer/VBoxContainer/PlanesDiverted
@@ -51,16 +66,27 @@ var negotiating := false
 @onready var runway_label: Label = $PanelContainer/VBoxContainer/RunwayLabel
 @onready var hijack_timer: Timer = $HijackTimer
 @onready var negotiate_timer: Timer = $NegotiateTimer
+@onready var shift_timer: Timer = $ShiftTimer
 @onready var eyebrow: Label = $PanelContainer/VBoxContainer/Header/HeaderText/Eyebrow
+@onready var pixel_font: Font = load("res://assets/fonts/LazyFox Pixel Font 1.ttf")
+
+
+func _ready() -> void:
+	_build_grade_overlay()
+	_update_shift_label()
 
 
 func _on_arrival_timer_timeout() -> void:
+	if shift_over:
+		return
 	spawn_plane()
 	plane_ready = true
 	arrival_timer.start(randf_range(5.0, 10.0))
 
 
 func spawn_plane():
+	if shift_over:
+		return
 	if planes_waiting < 5:
 		var plane_number = "A" + str(randi_range(100, 199))
 
@@ -103,6 +129,8 @@ func spawn_plane():
 
 
 func _on_fuel_timer_timeout() -> void:
+	if shift_over:
+		return
 	_fuel_tick += 1
 	var crashed_planes: Array = []
 	var diverted_planes: Array = []
@@ -149,6 +177,8 @@ func _on_fuel_timer_timeout() -> void:
 
 
 func _on_hijack_timer_timeout() -> void:
+	if shift_over:
+		return
 	if active_hijack_plane == "" or negotiating:
 		return
 	if not planes.has(active_hijack_plane):
@@ -171,6 +201,8 @@ func _on_hijack_timer_timeout() -> void:
 
 
 func _on_negotiate_timer_timeout() -> void:
+	if shift_over:
+		return
 	if active_hijack_plane == "" or not planes.has(active_hijack_plane):
 		negotiating = false
 		active_hijack_plane = ""
@@ -197,9 +229,21 @@ func _on_negotiate_timer_timeout() -> void:
 	update_planes_list()
 
 
+func _on_shift_timer_timeout() -> void:
+	if shift_over:
+		return
+	shift_left = maxi(shift_left - 1, 0)
+	_update_shift_label()
+	if shift_left <= 0:
+		_end_shift()
+
+
 func update_planes_list():
 	for child in planes_list.get_children():
 		child.queue_free()
+
+	if shift_over:
+		return
 
 	for plane in planes:
 		var data: Dictionary = planes[plane]
@@ -286,6 +330,8 @@ func _add_hijack_buttons(hbox: HBoxContainer, plane: String, is_negotiating: boo
 
 
 func toggle_hold_plane(plane) -> void:
+	if shift_over:
+		return
 	if not planes.has(plane):
 		return
 	if planes[plane]["status"] == "HIJACK" or planes[plane]["status"] == "NEGOTIATING":
@@ -298,6 +344,8 @@ func toggle_hold_plane(plane) -> void:
 
 
 func divert_plane(plane) -> void:
+	if shift_over:
+		return
 	if not planes.has(plane):
 		return
 	_register_divert(plane)
@@ -306,6 +354,8 @@ func divert_plane(plane) -> void:
 
 
 func land_plane(plane):
+	if shift_over:
+		return
 	if runway_busy:
 		return
 	if not planes.has(plane):
@@ -327,6 +377,8 @@ func land_plane(plane):
 
 
 func negotiate_hijack(plane) -> void:
+	if shift_over:
+		return
 	if negotiating:
 		return
 	if plane != active_hijack_plane or not planes.has(plane):
@@ -342,6 +394,8 @@ func negotiate_hijack(plane) -> void:
 
 
 func emergency_land_hijack(plane) -> void:
+	if shift_over:
+		return
 	if runway_busy:
 		return
 	if plane != active_hijack_plane or not planes.has(plane):
@@ -360,6 +414,8 @@ func emergency_land_hijack(plane) -> void:
 
 
 func _maybe_start_random_hijack() -> void:
+	if shift_over:
+		return
 	if active_hijack_plane != "" or negotiating:
 		return
 	if spawn_count <= HIJACK_WARMUP_SPAWNS:
@@ -413,6 +469,8 @@ func _clear_hijack_if(plane) -> void:
 
 
 func _update_alert_banner() -> void:
+	if shift_over:
+		return
 	if active_hijack_plane != "" and planes.has(active_hijack_plane):
 		var data: Dictionary = planes[active_hijack_plane]
 		if data["status"] == "NEGOTIATING":
@@ -428,6 +486,155 @@ func _update_alert_banner() -> void:
 		eyebrow.text = "AIR TRAFFIC CONTROL"
 
 
+func _update_shift_label() -> void:
+	var minutes := shift_left / 60
+	var seconds := shift_left % 60
+	shift_label.text = "Shift: %d:%02d" % [minutes, seconds]
+
+
+func _letter_grade_for_score(final_score: int) -> String:
+	if final_score >= GRADE_A:
+		return "A"
+	if final_score >= GRADE_B:
+		return "B"
+	if final_score >= GRADE_C:
+		return "C"
+	if final_score >= GRADE_D:
+		return "D"
+	return "F"
+
+
+func _build_grade_overlay() -> void:
+	_grade_overlay = Control.new()
+	_grade_overlay.name = "GradeOverlay"
+	_grade_overlay.visible = false
+	_grade_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_grade_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_grade_overlay)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0, 0, 0, 0.82)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_grade_overlay.add_child(dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_grade_overlay.add_child(center)
+
+	var panel := PanelContainer.new()
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0, 0, 0, 1)
+	panel_style.set_border_width_all(2)
+	panel_style.border_color = Color(1, 1, 1, 1)
+	panel_style.content_margin_left = 36
+	panel_style.content_margin_right = 36
+	panel_style.content_margin_top = 28
+	panel_style.content_margin_bottom = 28
+	panel.add_theme_stylebox_override("panel", panel_style)
+	center.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 14)
+	panel.add_child(vbox)
+
+	var title := Label.new()
+	title.text = "SHIFT COMPLETE"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font != null:
+		title.add_theme_font_override("font", pixel_font)
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", Color(1, 1, 1, 1))
+	vbox.add_child(title)
+
+	_grade_letter = Label.new()
+	_grade_letter.text = "B"
+	_grade_letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font != null:
+		_grade_letter.add_theme_font_override("font", pixel_font)
+	_grade_letter.add_theme_font_size_override("font_size", 72)
+	_grade_letter.add_theme_color_override("font_color", Color(1, 1, 1, 1))
+	vbox.add_child(_grade_letter)
+
+	_grade_summary = Label.new()
+	_grade_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font != null:
+		_grade_summary.add_theme_font_override("font", pixel_font)
+	_grade_summary.add_theme_font_size_override("font_size", 20)
+	_grade_summary.add_theme_color_override("font_color", Color(1, 1, 1, 1))
+	vbox.add_child(_grade_summary)
+
+	var restart := Button.new()
+	restart.text = " NEW SHIFT "
+	if pixel_font != null:
+		restart.add_theme_font_override("font", pixel_font)
+	restart.add_theme_font_size_override("font_size", 20)
+	restart.custom_minimum_size = Vector2(220, 48)
+	restart.pressed.connect(_restart_shift)
+	vbox.add_child(restart)
+
+
+func _end_shift() -> void:
+	shift_over = true
+	shift_left = 0
+	_update_shift_label()
+
+	arrival_timer.stop()
+	fuel_timer.stop()
+	hijack_timer.stop()
+	negotiate_timer.stop()
+	runway_timer.stop()
+	shift_timer.stop()
+
+	active_hijack_plane = ""
+	negotiating = false
+	planes.clear()
+	planes_waiting = 0
+	update_planes_list()
+
+	var grade := _letter_grade_for_score(score)
+	_grade_letter.text = grade
+	_grade_summary.text = (
+		"Score: " + str(score)
+		+ "\nLanded: " + str(planes_landed)
+		+ "  Diverted: " + str(planes_diverted)
+		+ "  Crashed: " + str(planes_crashed)
+	)
+	eyebrow.text = "SHIFT OVER — GRADE " + grade
+	_grade_overlay.visible = true
+	_grade_overlay.move_to_front()
+
+
+func _restart_shift() -> void:
+	planes.clear()
+	planes_landed = 0
+	planes_crashed = 0
+	planes_diverted = 0
+	score = 0
+	plane_ready = false
+	runway_busy = false
+	planes_waiting = 0
+	_fuel_tick = 0
+	spawn_count = 0
+	active_hijack_plane = ""
+	negotiating = false
+	shift_left = SHIFT_SECONDS
+	shift_over = false
+
+	score_label.text = "Score: 0"
+	planes_counter.text = "Planes Landed: 0"
+	planes_crashed_label.text = "Planes Crashed: 0"
+	planes_diverted_label.text = "Planes Diverted: 0"
+	runway_label.text = "Runway: Available"
+	eyebrow.text = "AIR TRAFFIC CONTROL"
+	_update_shift_label()
+	update_planes_list()
+
+	_grade_overlay.visible = false
+	arrival_timer.start(2.0)
+	shift_timer.start()
+
+
 func _remove_plane(plane) -> void:
 	if planes.has(plane):
 		planes.erase(plane)
@@ -435,6 +642,8 @@ func _remove_plane(plane) -> void:
 
 
 func _on_runway_timer_timeout() -> void:
+	if shift_over:
+		return
 	runway_busy = false
 	runway_label.text = "Runway: Available"
 	# Refresh so LAND / EMERG buttons unlock without waiting for the next fuel tick.
