@@ -38,6 +38,12 @@ content_margin_top = 8.0
 content_margin_right = 0.0
 content_margin_bottom = 8.0
 
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_shift"]
+content_margin_left = 36.0
+content_margin_top = 0.0
+content_margin_right = 8.0
+content_margin_bottom = 0.0
+
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_stat"]
 content_margin_left = 72.0
 content_margin_top = 12.0
@@ -115,6 +121,32 @@ texture = ExtResource("3_logo")
 expand_mode = 1
 stretch_mode = 5
 
+[node name="ShiftLabel" type="Label" parent="PanelContainer/VBoxContainer/Header" unique_id=1894083100]
+custom_minimum_size = Vector2(180, 56)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 24
+theme_override_styles/normal = SubResource("StyleBoxEmpty_shift")
+text = "Shift: 1:30"
+vertical_alignment = 1
+
+[node name="Icon" type="TextureRect" parent="PanelContainer/VBoxContainer/Header/ShiftLabel" unique_id=1860557352]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 0.0
+offset_top = -14.0
+offset_right = 28.0
+offset_bottom = 14.0
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("21_shift")
+expand_mode = 1
+stretch_mode = 5
+
 [node name="HeaderText" type="VBoxContainer" parent="PanelContainer/VBoxContainer/Header" unique_id=122227660]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -164,31 +196,6 @@ texture = ExtResource("20_score")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ShiftLabel" type="Label" parent="PanelContainer/VBoxContainer" unique_id=1894083100]
-custom_minimum_size = Vector2(0, 56)
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_fonts/font = ExtResource("5_font")
-theme_override_font_sizes/font_size = 24
-theme_override_styles/normal = SubResource("StyleBoxTexture_stat")
-text = "Shift: 1:30"
-vertical_alignment = 1
-
-[node name="Icon" type="TextureRect" parent="PanelContainer/VBoxContainer/ShiftLabel" unique_id=1860557352]
-layout_mode = 1
-anchors_preset = 4
-anchor_top = 0.5
-anchor_bottom = 0.5
-offset_left = 22.0
-offset_top = -16.0
-offset_right = 54.0
-offset_bottom = 16.0
-grow_vertical = 2
-mouse_filter = 2
-texture = ExtResource("21_shift")
-expand_mode = 1
-stretch_mode = 5
-
 [node name="PlanesCounter" type="Label" parent="PanelContainer/VBoxContainer" unique_id=1894083102]
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
@@ -211,31 +218,6 @@ offset_bottom = 16.0
 grow_vertical = 2
 mouse_filter = 2
 texture = ExtResource("6_plane")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="PlanesCrashed" type="Label" parent="PanelContainer/VBoxContainer" unique_id=129486051]
-custom_minimum_size = Vector2(0, 56)
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_fonts/font = ExtResource("5_font")
-theme_override_font_sizes/font_size = 24
-theme_override_styles/normal = SubResource("StyleBoxTexture_stat")
-text = "Planes Crashed: 0"
-vertical_alignment = 1
-
-[node name="Icon" type="TextureRect" parent="PanelContainer/VBoxContainer/PlanesCrashed" unique_id=1953566497]
-layout_mode = 1
-anchors_preset = 4
-anchor_top = 0.5
-anchor_bottom = 0.5
-offset_left = 22.0
-offset_top = -16.0
-offset_right = 54.0
-offset_bottom = 16.0
-grow_vertical = 2
-mouse_filter = 2
-texture = ExtResource("7_crash")
 expand_mode = 1
 stretch_mode = 5
 

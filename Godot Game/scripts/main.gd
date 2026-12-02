@@ -2,13 +2,11 @@ extends Control
 
 ## Airport arrival board.
 ## Each flight tracks fuel + passenger patience.
-## Actions: LAND, HOLD, DIVERT — plus rare HIJACK crisis choices.
-## A timed shift ends with a letter grade based on score.
+## Actions have real tradeoffs — one crash fails the shift.
 
 var planes: Dictionary = {}
 
 var planes_landed = 0
-var planes_crashed = 0
 var planes_diverted = 0
 var score = 0
 var plane_ready = false
@@ -19,30 +17,35 @@ var planes_waiting = 0
 const SCORE_LAND := 100
 const SCORE_LAND_PATIENCE_BONUS := 25
 const SCORE_LAND_PATIENCE_THRESHOLD := 50
-const SCORE_DIVERT := 10
-const SCORE_CRASH := -150
+# Divert is always a score hit. Healthier planes cost more — don't spam it.
+const SCORE_DIVERT_CRITICAL := -20
+const SCORE_DIVERT_NORMAL := -55
+const SCORE_DIVERT_HEALTHY := -90
+const SCORE_DIVERT_HIJACK := -45
 const SCORE_RADIO_SUCCESS := 100
 const SCORE_EMERGENCY := 150
 
-# Shift length and letter-grade cutoffs (score after one shift).
+# Shift length and letter-grade cutoffs.
 const SHIFT_SECONDS := 90
-const GRADE_A := 700
-const GRADE_B := 450
-const GRADE_C := 250
+const GRADE_A := 650
+const GRADE_B := 400
+const GRADE_C := 220
 const GRADE_D := 0
 
-# Odd/even tick so Holding flights only burn fuel every other second.
+# Odd/even/third tick helpers for HOLD fuel savings.
 var _fuel_tick := 0
 
-# Hijack: very rare, one at a time. Warm up so it doesn't hit on the first plane.
-const HIJACK_CHANCE := 0.05
-const HIJACK_TICK_CHANCE := 0.015
+# Hijack: rare, one at a time.
+const HIJACK_CHANCE := 0.04
+const HIJACK_TICK_CHANCE := 0.01
 const HIJACK_WARMUP_SPAWNS := 3
 const HIJACK_SECONDS := 14
 const NEGOTIATE_SECONDS := 5.0
-const EMERGENCY_RUNWAY_SECONDS := 8.0
-const NORMAL_RUNWAY_SECONDS := 3.0
+const EMERGENCY_RUNWAY_SECONDS := 10.0
+const NORMAL_RUNWAY_SECONDS := 5.0
 const NEGOTIATE_SUCCESS_CHANCE := 0.6
+# Only this many planes can be on HOLD at once.
+const MAX_HOLDS := 2
 
 var spawn_count := 0
 var active_hijack_plane := ""
@@ -51,12 +54,12 @@ var shift_left := SHIFT_SECONDS
 var shift_over := false
 
 var _grade_overlay: Control
+var _grade_title: Label
 var _grade_letter: Label
 var _grade_summary: Label
 
 @onready var score_label: Label = $PanelContainer/VBoxContainer/ScoreLabel
-@onready var shift_label: Label = $PanelContainer/VBoxContainer/ShiftLabel
-@onready var planes_crashed_label: Label = $PanelContainer/VBoxContainer/PlanesCrashed
+@onready var shift_label: Label = $PanelContainer/VBoxContainer/Header/ShiftLabel
 @onready var planes_counter: Label = $PanelContainer/VBoxContainer/PlanesCounter
 @onready var planes_diverted_label: Label = $PanelContainer/VBoxContainer/PlanesDiverted
 @onready var arrival_timer: Timer = $ArrivalTimer
@@ -73,6 +76,7 @@ var _grade_summary: Label
 
 func _ready() -> void:
 	_build_grade_overlay()
+	_add_queue_hint()
 	_update_shift_label()
 
 
@@ -81,51 +85,52 @@ func _on_arrival_timer_timeout() -> void:
 		return
 	spawn_plane()
 	plane_ready = true
-	arrival_timer.start(randf_range(5.0, 10.0))
+	arrival_timer.start(randf_range(6.0, 12.0))
 
 
 func spawn_plane():
 	if shift_over:
 		return
-	if planes_waiting < 5:
-		var plane_number = "A" + str(randi_range(100, 199))
+	# Airspace full — incoming flight crashes and the shift is over.
+	if planes_waiting >= 5:
+		_fail_from_crash("AIRSPACE FULL")
+		return
 
-		while planes.has(plane_number):
-			plane_number = "A" + str(randi_range(100, 199))
+	var plane_number = "A" + str(randi_range(100, 199))
+	while planes.has(plane_number):
+		plane_number = "A" + str(randi_range(100, 199))
 
-		var fuel_amount = randi_range(25, 50)
-		# Patience starts high; angry passengers are a second fail state beside fuel.
-		var patience_amount = randi_range(35, 70)
+	var fuel_amount = randi_range(24, 48)
+	var patience_amount = randi_range(45, 80)
 
-		var status := "Waiting"
-		var hijack_left := 0
-		spawn_count += 1
-		# Rare hijack on spawn — never while another crisis is already active.
-		if (
-			active_hijack_plane == ""
-			and not negotiating
-			and spawn_count > HIJACK_WARMUP_SPAWNS
-			and randf() < HIJACK_CHANCE
-		):
-			status = "HIJACK"
-			hijack_left = HIJACK_SECONDS
-			active_hijack_plane = plane_number
-			if hijack_timer.is_stopped():
-				hijack_timer.start()
+	var status := "Waiting"
+	var hijack_left := 0
+	spawn_count += 1
+	if (
+		active_hijack_plane == ""
+		and not negotiating
+		and spawn_count > HIJACK_WARMUP_SPAWNS
+		and randf() < HIJACK_CHANCE
+	):
+		status = "HIJACK"
+		hijack_left = HIJACK_SECONDS
+		active_hijack_plane = plane_number
+		if hijack_timer.is_stopped():
+			hijack_timer.start()
 
-		planes[plane_number] = {
-			"fuel": fuel_amount,
-			"patience": patience_amount,
-			"status": status,
-			"hijack_left": hijack_left,
-		}
+	planes[plane_number] = {
+		"fuel": fuel_amount,
+		"patience": patience_amount,
+		"status": status,
+		"hijack_left": hijack_left,
+	}
 
-		if fuel_timer.is_stopped():
-			fuel_timer.start()
+	if fuel_timer.is_stopped():
+		fuel_timer.start()
 
-		planes_waiting += 1
-		_update_alert_banner()
-		update_planes_list()
+	planes_waiting += 1
+	_update_alert_banner()
+	update_planes_list()
 
 
 func _on_fuel_timer_timeout() -> void:
@@ -140,17 +145,15 @@ func _on_fuel_timer_timeout() -> void:
 		var holding: bool = data["status"] == "Holding"
 		var hijacked: bool = data["status"] == "HIJACK" or data["status"] == "NEGOTIATING"
 
-		# HOLD tradeoff: fuel drains half as often, patience drains twice as fast.
+		# HOLD: fuel burns only every 3rd tick, but patience melts fast.
 		var burn_fuel := true
-		if holding and (_fuel_tick % 2) == 1:
+		if holding and (_fuel_tick % 3) != 0:
 			burn_fuel = false
 		if burn_fuel:
 			data["fuel"] -= 1
 
-		# During a hijack, passengers are frozen — the crisis timer is the threat.
 		if not hijacked:
-			var patience_loss := 2 if holding else 1
-			# More traffic = passengers get angrier faster.
+			var patience_loss := 3 if holding else 1
 			if planes_waiting >= 4:
 				patience_loss += 1
 			if runway_busy:
@@ -160,18 +163,18 @@ func _on_fuel_timer_timeout() -> void:
 		if data["fuel"] <= 0:
 			crashed_planes.append(plane)
 		elif not hijacked and data["patience"] <= 0:
-			# Airline / passengers give up — forced divert, not a crash.
+			# Passengers give up — forced divert (score penalty, not a crash).
 			diverted_planes.append(plane)
 
 	for plane in crashed_planes:
 		_register_crash(plane)
+		if shift_over:
+			return
 
 	for plane in diverted_planes:
-		_register_divert(plane)
+		_register_divert(plane, false)
 
-	# Tiny mid-session chance so a hijack can appear on an already-waiting flight.
 	_maybe_start_random_hijack()
-
 	_update_alert_banner()
 	update_planes_list()
 
@@ -189,11 +192,8 @@ func _on_hijack_timer_timeout() -> void:
 	var data: Dictionary = planes[active_hijack_plane]
 	data["hijack_left"] = maxi(int(data.get("hijack_left", 0)) - 1, 0)
 	if data["hijack_left"] <= 0:
-		# Timeout — incident becomes a crash.
 		var plane := active_hijack_plane
 		_register_crash(plane)
-		_update_alert_banner()
-		update_planes_list()
 		return
 
 	_update_alert_banner()
@@ -213,7 +213,6 @@ func _on_negotiate_timer_timeout() -> void:
 	var plane := active_hijack_plane
 	negotiating = false
 	if randf() < NEGOTIATE_SUCCESS_CHANCE:
-		# Talked down — flight returns to normal queue with a patience bump.
 		var data: Dictionary = planes[plane]
 		data["status"] = "Waiting"
 		data["hijack_left"] = 0
@@ -222,8 +221,8 @@ func _on_negotiate_timer_timeout() -> void:
 		hijack_timer.stop()
 		_add_score(SCORE_RADIO_SUCCESS)
 	else:
-		# Negotiation fails — crash.
 		_register_crash(plane)
+		return
 
 	_update_alert_banner()
 	update_planes_list()
@@ -251,8 +250,12 @@ func update_planes_list():
 		hbox.set_meta("flight_row", true)
 
 		var status_text: String = data["status"]
-		if status_text == "HIJACK":
+		if status_text == "Holding":
+			status_text = "HOLD"
+		elif status_text == "HIJACK":
 			status_text = "HIJACK T-" + str(int(data.get("hijack_left", 0)))
+		elif status_text == "NEGOTIATING":
+			status_text = "RADIO..."
 
 		var label = Label.new()
 		label.add_theme_font_size_override("font_size", 20)
@@ -274,26 +277,44 @@ func update_planes_list():
 		planes_list.add_child(hbox)
 
 
+func _holding_count() -> int:
+	var count := 0
+	for plane in planes:
+		if planes[plane]["status"] == "Holding":
+			count += 1
+	return count
+
+
 func _add_normal_buttons(hbox: HBoxContainer, plane: String, data: Dictionary) -> void:
+	var holding: bool = data["status"] == "Holding"
+	var divert_cost: int = _divert_penalty_for(data, false)
+
 	var hold_button = Button.new()
 	hold_button.add_theme_font_size_override("font_size", 16)
-	if data["status"] == "Holding":
+	if holding:
 		hold_button.text = " RESUME "
+		hold_button.tooltip_text = "Return to the queue so this flight can LAND."
 	else:
 		hold_button.text = " HOLD "
+		hold_button.tooltip_text = "Fuel burns slower. Patience drops 3x. LAND locked. Max 2 holds."
+		# Cap simultaneous holds so HOLD is a scarce slot, not free spam.
+		hold_button.disabled = _holding_count() >= MAX_HOLDS
 	hold_button.pressed.connect(toggle_hold_plane.bind(plane))
 	hold_button.set_meta("action", "hold")
 
 	var divert_button = Button.new()
 	divert_button.add_theme_font_size_override("font_size", 16)
-	divert_button.text = " DIVERT "
+	divert_button.text = " DIVERT %d " % divert_cost
+	divert_button.tooltip_text = "Send away for a score hit. Critical flights cost less; healthy ones cost more."
 	divert_button.pressed.connect(divert_plane.bind(plane))
 	divert_button.set_meta("action", "divert")
 
 	var land_button = Button.new()
 	land_button.add_theme_font_size_override("font_size", 16)
 	land_button.text = " LAND "
-	land_button.disabled = runway_busy
+	land_button.tooltip_text = "Clear the flight. Needs a free runway. +100 (+25 if Pat >= 50)."
+	# HOLD parks the flight: must RESUME before it can land.
+	land_button.disabled = runway_busy or holding
 	land_button.set_meta("action", "land")
 	land_button.pressed.connect(land_plane.bind(plane))
 
@@ -306,6 +327,7 @@ func _add_hijack_buttons(hbox: HBoxContainer, plane: String, is_negotiating: boo
 	var radio_button = Button.new()
 	radio_button.add_theme_font_size_override("font_size", 16)
 	radio_button.text = " RADIO "
+	radio_button.tooltip_text = "Negotiate for 5s. ~60% success (+100). Failure = crash = F."
 	radio_button.disabled = is_negotiating
 	radio_button.set_meta("action", "negotiate")
 	radio_button.pressed.connect(negotiate_hijack.bind(plane))
@@ -313,13 +335,15 @@ func _add_hijack_buttons(hbox: HBoxContainer, plane: String, is_negotiating: boo
 	var emerg_button = Button.new()
 	emerg_button.add_theme_font_size_override("font_size", 16)
 	emerg_button.text = " EMERG "
+	emerg_button.tooltip_text = "Force land now (+150). Locks the runway for 10 seconds."
 	emerg_button.disabled = is_negotiating or runway_busy
 	emerg_button.set_meta("action", "emergency")
 	emerg_button.pressed.connect(emergency_land_hijack.bind(plane))
 
 	var divert_button = Button.new()
 	divert_button.add_theme_font_size_override("font_size", 16)
-	divert_button.text = " DIVERT "
+	divert_button.text = " DIVERT %d " % SCORE_DIVERT_HIJACK
+	divert_button.tooltip_text = "Safe exit from a hijack. Score hit, but never a crash."
 	divert_button.disabled = is_negotiating
 	divert_button.set_meta("action", "divert")
 	divert_button.pressed.connect(divert_plane.bind(plane))
@@ -339,6 +363,8 @@ func toggle_hold_plane(plane) -> void:
 	if planes[plane]["status"] == "Holding":
 		planes[plane]["status"] = "Waiting"
 	else:
+		if _holding_count() >= MAX_HOLDS:
+			return
 		planes[plane]["status"] = "Holding"
 	update_planes_list()
 
@@ -348,7 +374,11 @@ func divert_plane(plane) -> void:
 		return
 	if not planes.has(plane):
 		return
-	_register_divert(plane)
+	var was_hijack: bool = (
+		str(planes[plane]["status"]) == "HIJACK"
+		or str(planes[plane]["status"]) == "NEGOTIATING"
+	)
+	_register_divert(plane, was_hijack)
 	_update_alert_banner()
 	update_planes_list()
 
@@ -360,7 +390,8 @@ func land_plane(plane):
 		return
 	if not planes.has(plane):
 		return
-	if planes[plane]["status"] == "HIJACK" or planes[plane]["status"] == "NEGOTIATING":
+	var status: String = planes[plane]["status"]
+	if status == "HIJACK" or status == "NEGOTIATING" or status == "Holding":
 		return
 	var patience_left: int = int(planes[plane]["patience"])
 	_remove_plane(plane)
@@ -407,7 +438,6 @@ func emergency_land_hijack(plane) -> void:
 	_add_score(SCORE_EMERGENCY)
 	runway_busy = true
 	runway_label.text = "Runway: LOCKDOWN"
-	# Emergency landing clears the crisis but locks the runway longer for inspection.
 	runway_timer.start(EMERGENCY_RUNWAY_SECONDS)
 	_update_alert_banner()
 	update_planes_list()
@@ -444,20 +474,39 @@ func _add_score(amount: int) -> void:
 	score_label.text = "Score: " + str(score)
 
 
+func _divert_penalty_for(data: Dictionary, was_hijack: bool) -> int:
+	if was_hijack:
+		return SCORE_DIVERT_HIJACK
+	var fuel: int = int(data["fuel"])
+	var patience: int = int(data["patience"])
+	if fuel < 25 or patience < 25:
+		return SCORE_DIVERT_CRITICAL
+	if fuel >= 30 and patience >= 40:
+		return SCORE_DIVERT_HEALTHY
+	return SCORE_DIVERT_NORMAL
+
+
 func _register_crash(plane) -> void:
+	if shift_over:
+		return
 	_clear_hijack_if(plane)
 	_remove_plane(plane)
-	planes_crashed += 1
-	planes_crashed_label.text = "Planes Crashed: " + str(planes_crashed)
-	_add_score(SCORE_CRASH)
+	_fail_from_crash("PLANE CRASHED")
 
 
-func _register_divert(plane) -> void:
+func _fail_from_crash(reason: String) -> void:
+	_end_shift(true, reason)
+
+
+func _register_divert(plane, was_hijack: bool) -> void:
+	if shift_over or not planes.has(plane):
+		return
+	var penalty := _divert_penalty_for(planes[plane], was_hijack)
 	_clear_hijack_if(plane)
 	_remove_plane(plane)
 	planes_diverted += 1
 	planes_diverted_label.text = "Planes Diverted: " + str(planes_diverted)
-	_add_score(SCORE_DIVERT)
+	_add_score(penalty)
 
 
 func _clear_hijack_if(plane) -> void:
@@ -484,6 +533,21 @@ func _update_alert_banner() -> void:
 			)
 	else:
 		eyebrow.text = "AIR TRAFFIC CONTROL"
+
+
+func _add_queue_hint() -> void:
+	var hint := Label.new()
+	hint.name = "QueueHint"
+	hint.text = "HOLD = slow fuel / fast patience   ·   DIVERT costs score   ·   1 crash = F"
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if pixel_font != null:
+		hint.add_theme_font_override("font", pixel_font)
+	hint.add_theme_font_size_override("font_size", 14)
+	hint.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7, 1))
+	var queue_header: Control = $PanelContainer/VBoxContainer/QueueHeader
+	var vbox: VBoxContainer = queue_header.get_parent()
+	vbox.add_child(hint)
+	vbox.move_child(hint, queue_header.get_index() + 1)
 
 
 func _update_shift_label() -> void:
@@ -538,14 +602,14 @@ func _build_grade_overlay() -> void:
 	vbox.add_theme_constant_override("separation", 14)
 	panel.add_child(vbox)
 
-	var title := Label.new()
-	title.text = "SHIFT COMPLETE"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_grade_title = Label.new()
+	_grade_title.text = "SHIFT COMPLETE"
+	_grade_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pixel_font != null:
-		title.add_theme_font_override("font", pixel_font)
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", Color(1, 1, 1, 1))
-	vbox.add_child(title)
+		_grade_title.add_theme_font_override("font", pixel_font)
+	_grade_title.add_theme_font_size_override("font_size", 24)
+	_grade_title.add_theme_color_override("font_color", Color(1, 1, 1, 1))
+	vbox.add_child(_grade_title)
 
 	_grade_letter = Label.new()
 	_grade_letter.text = "B"
@@ -574,10 +638,13 @@ func _build_grade_overlay() -> void:
 	vbox.add_child(restart)
 
 
-func _end_shift() -> void:
+func _end_shift(failed: bool = false, fail_reason: String = "") -> void:
+	if shift_over:
+		return
 	shift_over = true
-	shift_left = 0
-	_update_shift_label()
+	if not failed:
+		shift_left = 0
+		_update_shift_label()
 
 	arrival_timer.stop()
 	fuel_timer.stop()
@@ -592,15 +659,18 @@ func _end_shift() -> void:
 	planes_waiting = 0
 	update_planes_list()
 
-	var grade := _letter_grade_for_score(score)
+	var grade := "F" if failed else _letter_grade_for_score(score)
+	_grade_title.text = "SHIFT FAILED" if failed else "SHIFT COMPLETE"
 	_grade_letter.text = grade
-	_grade_summary.text = (
+	var summary := (
 		"Score: " + str(score)
 		+ "\nLanded: " + str(planes_landed)
 		+ "  Diverted: " + str(planes_diverted)
-		+ "  Crashed: " + str(planes_crashed)
 	)
-	eyebrow.text = "SHIFT OVER — GRADE " + grade
+	if failed and fail_reason != "":
+		summary = fail_reason + "\n" + summary
+	_grade_summary.text = summary
+	eyebrow.text = ("SHIFT FAILED — " + fail_reason) if failed else ("SHIFT OVER — GRADE " + grade)
 	_grade_overlay.visible = true
 	_grade_overlay.move_to_front()
 
@@ -608,7 +678,6 @@ func _end_shift() -> void:
 func _restart_shift() -> void:
 	planes.clear()
 	planes_landed = 0
-	planes_crashed = 0
 	planes_diverted = 0
 	score = 0
 	plane_ready = false
@@ -623,7 +692,6 @@ func _restart_shift() -> void:
 
 	score_label.text = "Score: 0"
 	planes_counter.text = "Planes Landed: 0"
-	planes_crashed_label.text = "Planes Crashed: 0"
 	planes_diverted_label.text = "Planes Diverted: 0"
 	runway_label.text = "Runway: Available"
 	eyebrow.text = "AIR TRAFFIC CONTROL"
@@ -646,5 +714,4 @@ func _on_runway_timer_timeout() -> void:
 		return
 	runway_busy = false
 	runway_label.text = "Runway: Available"
-	# Refresh so LAND / EMERG buttons unlock without waiting for the next fuel tick.
 	update_planes_list()

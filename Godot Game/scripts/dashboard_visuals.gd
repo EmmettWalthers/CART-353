@@ -179,7 +179,7 @@ func _style_action_button(button: Button) -> void:
 			else:
 				button.icon = hold_icon
 		"divert":
-			button.custom_minimum_size = Vector2(118, 40)
+			button.custom_minimum_size = Vector2(148, 40)
 			button.icon = divert_icon
 		"negotiate":
 			button.custom_minimum_size = Vector2(118, 40)
